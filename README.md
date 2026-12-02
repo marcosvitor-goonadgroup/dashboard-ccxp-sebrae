@@ -16,19 +16,19 @@ Variável (ver `.env.example`):
 
 | Variável | Padrão |
 |---|---|
-| `CCXP_API_URL` | `https://api-rac-n-play.vercel.app/api/data/all?event=ccxp_sebrae` |
+| `CCXP_API_BASE` | `https://api-rac-n-play.vercel.app/api` (o evento `ccxp_sebrae` é fixo no código) |
 
 Para desenvolver com a API local (`api-rac-n-play`, porta 5000), crie um `.env.local`:
 
 ```
-CCXP_API_URL=http://localhost:5000/api/data/all?event=ccxp_sebrae
+CCXP_API_BASE=http://localhost:5000/api
 ```
 
 ## Como funciona
 
 ```
-API (dump das tabelas Strapi do evento ccxp_sebrae, inclui dados pessoais)
-        │  fetch no servidor, cache de 20 s, 1 nova tentativa se a API falhar
+API (/api/data/<tabela>?event=ccxp_sebrae — só as 17 tabelas usadas, inclui dados pessoais)
+        │  fetch no servidor, 6 em paralelo, até 3 tentativas por tabela, cache de 20 s
         ▼
 app/api/dashboard/route.ts  ──  app/lib/sanitize.ts
         │  dataset enxuto, SEM dados pessoais, enviado em gzip
@@ -45,6 +45,9 @@ cards e gráficos (app/components/dashboard)  · atualização automática a cad
 - **Contas de equipe** (promotor, supervisor, resgate, totem) são excluídas de todas as métricas.
 - **Strapi v5**: registros com rascunho/publicado aparecem duas vezes; usamos só o publicado.
 - Datas e horários no fuso `America/Sao_Paulo`.
+- **Por que não `/data/all`**: ele lê as ~100 tabelas do Strapi uma a uma e leva ~30 s (o limite da função
+  na Vercel). Buscando só as tabelas usadas, em paralelo, leva ~1–5 s. Se o painel passar a usar uma
+  tabela nova, inclua-a em `TABELAS` (`app/api/dashboard/route.ts`).
 
 ## Games
 

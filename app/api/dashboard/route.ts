@@ -7,10 +7,77 @@ export const runtime = "nodejs"
 export const maxDuration = 30
 
 /**
- * Dump das tabelas do Strapi do evento. Em desenvolvimento, aponte para a API local
- * (ver .env.example): http://localhost:5000/api/data/all?event=ccxp_sebrae
+ * Base da API multi-evento. Em desenvolvimento, aponte para a API local (ver .env.example):
+ * CCXP_API_BASE=http://localhost:5000/api
  */
-const API_URL = process.env.CCXP_API_URL ?? "https://api-rac-n-play.vercel.app/api/data/all?event=ccxp_sebrae"
+const API_BASE = (process.env.CCXP_API_BASE ?? "https://api-rac-n-play.vercel.app/api").replace(/\/+$/, "")
+const EVENTO_API = "ccxp_sebrae"
+
+/**
+ * Só as tabelas que o painel usa. O /data/all lê as ~100 tabelas do Strapi uma a uma
+ * (~30 s, o mesmo que o maxDuration da função); por tabela e em paralelo leva ~1–2 s.
+ */
+const TABELAS = [
+  "up_users",
+  "up_roles",
+  "up_users_role_lnk",
+  "eventos",
+  "ativacoes",
+  "checkins",
+  "checkins_ativacao_lnk",
+  "checkins_users_permissions_user_lnk",
+  "partidas",
+  "partidas_users_permissions_user_lnk",
+  "transacoes_pontos",
+  "transacoes_pontos_users_permissions_user_lnk",
+  "paper_toys",
+  "paper_toys_users_permissions_user_lnk",
+  "exclusoes_validacao",
+  "exclusoes_validacao_ativacao_lnk",
+  "postos_staff",
+]
+
+/** Limite de linhas por tabela (o padrão da API é 100) */
+const LIMITE_LINHAS = 1_000_000
+/** Requisições simultâneas à API (cada uma pode abrir uma conexão nova com o banco) */
+const CONCORRENCIA = 6
+const TENTATIVAS = 3
+
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Busca uma tabela; a API às vezes falha ao abrir conexão com o banco, então tenta de novo */
+async function buscarTabela(tabela: string): Promise<{ data: unknown[] }> {
+  const url = `${API_BASE}/data/${tabela}?event=${EVENTO_API}&limit=${LIMITE_LINHAS}`
+  let ultimoErro: unknown
+  for (let i = 1; i <= TENTATIVAS; i++) {
+    try {
+      const res = await fetch(url, { cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) })
+      const json = await res.json().catch(() => null)
+      if (res.ok && json?.success !== false && Array.isArray(json?.data)) {
+        if (typeof json.total === "number" && json.total > json.data.length) {
+          throw new Error(`tabela ${tabela} veio truncada (${json.data.length} de ${json.total})`)
+        }
+        return { data: json.data }
+      }
+      ultimoErro = new Error(`${tabela}: HTTP ${res.status}${json?.error ? ` · ${json.error}` : ""}`)
+    } catch (err) {
+      ultimoErro = err
+    }
+    if (i < TENTATIVAS) await espera(600 * i)
+  }
+  throw ultimoErro
+}
+
+async function buscarTabelas(): Promise<Record<string, { data: unknown[] }>> {
+  const out: Record<string, { data: unknown[] }> = {}
+  const fila = [...TABELAS]
+  await Promise.all(
+    Array.from({ length: CONCORRENCIA }, async () => {
+      for (let t = fila.shift(); t; t = fila.shift()) out[t] = await buscarTabela(t)
+    }),
+  )
+  return out
+}
 
 /** Evita bater na API de origem a cada refresh de cada pessoa olhando o painel */
 const MEMO_TTL_MS = 20_000
@@ -28,23 +95,8 @@ interface Snapshot {
 let memo: Snapshot | null = null
 let inflight: Promise<Snapshot> | null = null
 
-/** A API de origem às vezes estoura o timeout de conexão com o banco (2 s); uma nova tentativa resolve. */
-async function fetchOrigem(tentativas = 2): Promise<Response> {
-  for (let i = 1; ; i++) {
-    const res = await fetch(API_URL, { cache: "no-store", headers: { accept: "application/json" } }).catch((err) => {
-      if (i >= tentativas) throw err
-      return null
-    })
-    if (res?.ok || i >= tentativas) return res!
-    await new Promise((r) => setTimeout(r, 800))
-  }
-}
-
 async function load(): Promise<Snapshot> {
-  const res = await fetchOrigem()
-  if (!res.ok) throw new Error(`API de origem respondeu ${res.status}`)
-  const raw = await res.json()
-  if (raw?.success === false) throw new Error("API de origem retornou success=false")
+  const raw = { tables: await buscarTabelas() }
   const body = JSON.stringify(sanitize(raw))
   return { at: Date.now(), body, gz: new Uint8Array(gzipSync(body)) }
 }

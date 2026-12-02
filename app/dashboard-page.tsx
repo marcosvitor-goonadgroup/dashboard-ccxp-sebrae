@@ -49,7 +49,8 @@ export default function Dashboard() {
       setDataset(await fetchDataset())
       setErro(null)
     } catch (err) {
-      console.error("Dashboard:", err)
+      // warn (não error): a falha já aparece na tela e não deve abrir o overlay do Next em dev
+      console.warn("Dashboard: falha ao carregar os dados", err)
       setErro("Não foi possível atualizar os dados agora.")
     } finally {
       carregando.current = false
@@ -64,6 +65,13 @@ export default function Dashboard() {
     }, REFRESH_INTERVAL_MS)
     return () => window.clearInterval(id)
   }, [carregar])
+
+  // Sem nenhum dado ainda e com erro: tenta de novo logo, sem esperar o ciclo de 60 s
+  useEffect(() => {
+    if (dataset || !erro) return
+    const id = window.setTimeout(carregar, 10_000)
+    return () => window.clearTimeout(id)
+  }, [dataset, erro, carregar])
 
   const options = useMemo(() => (dataset ? getFilterOptions(dataset) : null), [dataset])
   const view = useMemo(() => (dataset ? computeDashboard(dataset, filters) : null), [dataset, filters])
