@@ -9,6 +9,15 @@ export const EVENTO = {
   fusoRotulo: "horário de Brasília",
 }
 
+/**
+ * Primeiro dia com dados reais (YYYY-MM-DD, horário de Brasília). Tudo o que foi
+ * registrado antes é teste e é descartado no servidor (app/lib/sanitize.ts).
+ */
+export const DADOS_DESDE = "2026-12-02"
+
+/** Início de DADOS_DESDE em Brasília (UTC−3 o ano todo, sem horário de verão desde 2019) */
+export const DADOS_DESDE_MS = Date.parse(`${DADOS_DESDE}T00:00:00-03:00`)
+
 /** Intervalo de atualização automática do painel (ms) */
 export const REFRESH_INTERVAL_MS = 60_000
 
@@ -287,6 +296,52 @@ export const METODOS_CHECKIN: Record<string, string> = {
 }
 
 export const metodoLabel = (m: string) => METODOS_CHECKIN[m] ?? capitalize(m)
+
+// ------------------------------------------------------------
+// Meu Multiverso — vídeo com IA (schema "orquestrador")
+// Rótulos iguais aos do app/painel do estande.
+// ------------------------------------------------------------
+
+/** Estilos do vídeo, na ordem em que aparecem no app. A imagem é a amostra do estilo no app. */
+export const VIDEO_ESTILOS: Record<string, { rotulo: string; imagem: string }> = {
+  anime: { rotulo: "Anime", imagem: "/ccxp/estilos/anime.webp" },
+  pixelart: { rotulo: "Pixel art", imagem: "/ccxp/estilos/pixelart.webp" },
+  creator: { rotulo: "Creator", imagem: "/ccxp/estilos/creator.webp" },
+  colecionavel: { rotulo: "Vinil colecionável", imagem: "/ccxp/estilos/colecionavel.webp" },
+}
+export const videoEstiloLabel = (e: string) => VIDEO_ESTILOS[e]?.rotulo ?? (e === "manga" ? "Mangá" : capitalize(e))
+
+/** Status da fila de geração */
+export type VideoFase = "pronto" | "producao" | "erro"
+export const VIDEO_STATUS: Record<string, { rotulo: string; fase: VideoFase }> = {
+  QUEUED: { rotulo: "Na fila", fase: "producao" },
+  IMAGE: { rotulo: "Gerando imagem", fase: "producao" },
+  SCENE: { rotulo: "Gerando cenário", fase: "producao" },
+  VIDEO: { rotulo: "Gerando vídeo", fase: "producao" },
+  FINISHING: { rotulo: "Finalizando", fase: "producao" },
+  READY: { rotulo: "Pronto", fase: "pronto" },
+  FAILED: { rotulo: "Erro", fase: "erro" },
+}
+export const videoFase = (status: string): VideoFase => VIDEO_STATUS[status]?.fase ?? "producao"
+
+/** Perguntas de múltipla escolha do quiz do vídeo (as de texto livre não saem do servidor) */
+export const VIDEO_PERGUNTAS = [
+  { chave: "superpoder", rotulo: "Superpoder empreendedor", eyebrow: "Quiz · superpoder" },
+  { chave: "onde", rotulo: "Onde o negócio acontece", eyebrow: "Quiz · onde empreende" },
+  { chave: "mostrar", rotulo: "O que o vídeo mostra", eyebrow: "Quiz · cena do vídeo" },
+] as const
+export type VideoPergunta = (typeof VIDEO_PERGUNTAS)[number]["chave"]
+
+/** Etapas da geração (segundos, campo `timings`) */
+export const VIDEO_ETAPAS = [
+  { chave: "cenario", rotulo: "Imagem e cenário" },
+  { chave: "video", rotulo: "Animação do vídeo" },
+  { chave: "final", rotulo: "Finalização" },
+] as const
+export type VideoEtapa = (typeof VIDEO_ETAPAS)[number]["chave"]
+
+/** "4 min 56 s" a partir de segundos */
+export const formatSegundos = (s: number) => formatDuracao(s * 1000)
 
 export function capitalize(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s

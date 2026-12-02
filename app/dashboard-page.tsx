@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { CcxpDataset, DashboardFilters } from "./types/dashboard.types"
 import { EMPTY_FILTERS, computeDashboard, getFilterOptions } from "./utils/dashboard.utils"
-import { EVENTO, REFRESH_INTERVAL_MS, dayLabel, formatCompact, formatDuracao, formatInt, formatPct, plural } from "./lib/evento"
+import { DADOS_DESDE, EVENTO, REFRESH_INTERVAL_MS, dayLabel, formatCompact, formatDuracao, formatInt, formatPct, plural } from "./lib/evento"
 import { NEUTRO, SERIES, ordinalSteps } from "./components/dashboard/chartTheme"
 import Background from "./components/dashboard/Background"
 import Header from "./components/dashboard/Header"
@@ -18,6 +18,7 @@ import RankingCard from "./components/dashboard/RankingCard"
 import CheckinStatusCard from "./components/dashboard/CheckinStatusCard"
 import MiniaturaCard from "./components/dashboard/MiniaturaCard"
 import FilterOffcanvas from "./components/dashboard/FilterOffcanvas"
+import VideoSection from "./components/dashboard/VideoSection"
 import Icon from "./components/dashboard/Icon"
 
 const DATA_URL = "/api/dashboard"
@@ -124,6 +125,7 @@ export default function Dashboard() {
   const coresFaixa = ordinalSteps(view.faixas.length)
   const { optinSms, regulamento, operacao } = view
   const totalOptin = optinSms.sim + optinSms.nao + optinSms.semResposta
+  const comVideos = dataset.videosDisponiveis && (dataset.videos?.length ?? 0) > 0
 
   return (
     <>
@@ -239,8 +241,8 @@ export default function Dashboard() {
           <div className="note" style={{ marginTop: 14 }}>
             <Icon name="info" size={18} />
             <span>
-              Com filtro ativo, &quot;participantes&quot; são as pessoas com atividade no recorte. Miniaturas não pertencem a um game e seguem só o filtro de
-              dia; os gráficos por dia mostram todos os dias.
+              Com filtro ativo, &quot;participantes&quot; são as pessoas com atividade no recorte. Miniaturas e vídeos não pertencem a um game e seguem só o
+              filtro de dia; os gráficos por dia mostram todos os dias.
             </span>
           </div>
         )}
@@ -257,13 +259,13 @@ export default function Dashboard() {
             <FunnelCard stages={view.funil} recorte={view.recorte} />
             <ChartCard
               eyebrow="Por dia"
-              title="Cadastros e Miniaturas por dia"
+              title={comVideos ? "Cadastros, Miniaturas e vídeos por dia" : "Cadastros e Miniaturas por dia"}
               subtitle={filters.dia ? "O filtro de dia não se aplica a este gráfico" : EVENTO.fusoRotulo}
               height={340}
               table={{
-                columns: ["Dia", "Cadastros", "Miniaturas criadas"],
-                numeric: [1, 2],
-                rows: view.diario.map((d) => [d.rotulo, d.cadastros, d.miniaturas]),
+                columns: ["Dia", "Cadastros", "Miniaturas criadas", ...(comVideos ? ["Vídeos com IA"] : [])],
+                numeric: comVideos ? [1, 2, 3] : [1, 2],
+                rows: view.diario.map((d) => [d.rotulo, d.cadastros, d.miniaturas, ...(comVideos ? [d.videos] : [])]),
               }}
             >
               <LineChartComponent
@@ -271,6 +273,9 @@ export default function Dashboard() {
                 series={[
                   { id: "Cadastros", color: SERIES.violeta, data: view.diario.map((d) => ({ x: d.rotulo, y: d.cadastros })) },
                   { id: "Miniaturas criadas", color: SERIES.verde, data: view.diario.map((d) => ({ x: d.rotulo, y: d.miniaturas })) },
+                  ...(comVideos
+                    ? [{ id: "Vídeos com IA", color: SERIES.ciano, data: view.diario.map((d) => ({ x: d.rotulo, y: d.videos })) }]
+                    : []),
                 ]}
               />
             </ChartCard>
@@ -377,6 +382,9 @@ export default function Dashboard() {
             <MiniaturaCard categorias={view.miniaturaCategorias} total={kpis.miniaturas} />
           </div>
         </section>
+
+        {/* ---------------- Meu Multiverso: vídeos com IA ---------------- */}
+        <VideoSection v={view.videos} filtroDia={!!filters.dia} />
 
         {/* ---------------- Público ---------------- */}
         <section className="section" aria-labelledby="sec-publico">
@@ -505,8 +513,8 @@ export default function Dashboard() {
 
         <footer className="footer">
           <span>
-            Dados da API do {EVENTO.nome}, atualizados automaticamente a cada {REFRESH_INTERVAL_MS / 1000}s · horários no {EVENTO.fusoRotulo}. Nenhum dado
-            pessoal chega a esta página.
+            Dados da API do {EVENTO.nome} a partir de {dayLabel(DADOS_DESDE)} (antes disso, testes), atualizados automaticamente a cada{" "}
+            {REFRESH_INTERVAL_MS / 1000}s · horários no {EVENTO.fusoRotulo}. Nenhum dado pessoal chega a esta página.
           </span>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/ccxp/logo-sebrae.png" alt="Sebrae" />

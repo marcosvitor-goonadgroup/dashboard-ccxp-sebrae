@@ -1287,6 +1287,132 @@ button {
 }
 
 /* ==========================================================
+   Meu Multiverso — vídeos com IA
+   ========================================================== */
+
+.kpi-grid.kpi-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1100px) {
+  .kpi-grid.kpi-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.estilos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 560px) {
+  .estilos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.estilo {
+  display: grid;
+  gap: 8px;
+  animation: cardIn 0.5s ease both;
+}
+
+.estilo-img {
+  position: relative;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1.5px solid rgba(61, 217, 255, 0.35);
+  background: #081448;
+  color: var(--mv-cyan);
+  box-shadow: 0 0 22px rgba(61, 217, 255, 0.14);
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.estilo-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.estilo:hover .estilo-img {
+  transform: translateY(-3px);
+  box-shadow: 0 0 30px rgba(61, 217, 255, 0.35);
+}
+
+.estilo.vazio .estilo-img {
+  filter: grayscale(0.85) brightness(0.6);
+  border-color: rgba(159, 195, 255, 0.18);
+  box-shadow: none;
+}
+
+.estilo-top {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--mv-lime);
+  color: #06123f;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.estilo-nome {
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.estilo-num {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.estilo-num b {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.estilo-num span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.estilo-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(159, 195, 255, 0.12);
+  overflow: hidden;
+}
+
+.estilo-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #10aade;
+  transform-origin: left;
+  animation: barGrow 0.8s ease both;
+}
+
+.fila-agora {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* ==========================================================
    Cards dos games
    ========================================================== */
 

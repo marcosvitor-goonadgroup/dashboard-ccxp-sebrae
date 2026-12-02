@@ -96,6 +96,38 @@ export interface PostoStaff {
   funcao: string
 }
 
+/**
+ * Vídeo do "Meu Multiverso" (schema orquestrador). Sem URLs, refs de arquivo,
+ * taskId nem respostas de texto livre.
+ */
+export interface Video {
+  /** participantId do orquestrador = id do up_users no Strapi */
+  userId: number | null
+  /** status da fila (QUEUED, IMAGE, SCENE, VIDEO, FINISHING, READY, FAILED) */
+  status: string
+  estilo: string
+  criadoEm: string
+  prontoEm: string | null
+  /** quando o vídeo foi revelado na tela do estande */
+  reveladoEm: string | null
+  /** quantas vezes o vídeo foi gerado (>1 = refeito) */
+  geracoes: number
+  erro: boolean
+  /** segundos por etapa */
+  tempos: { cenario: number | null; video: number | null; final: number | null; total: number | null }
+  /** só as perguntas de múltipla escolha */
+  respostas: { superpoder: string | null; onde: string | null; mostrar: string | null }
+}
+
+/** Selfie enviada para o vídeo: só os consentimentos (a foto nunca sai do servidor) */
+export interface Selfie {
+  userId: number | null
+  em: string
+  consentimentoImagem: boolean
+  consentimentoBiometrico: boolean
+  removida: boolean
+}
+
 export interface CcxpDataset {
   geradoEm: string
   evento: Evento | null
@@ -108,6 +140,10 @@ export interface CcxpDataset {
   exclusoes: ExclusaoValidacao[]
   postos: PostoStaff[]
   contasEquipeIgnoradas: number
+  /** false quando o schema do orquestrador não respondeu (o resto do painel segue funcionando) */
+  videosDisponiveis: boolean
+  videos: Video[]
+  selfies: Selfie[]
 }
 
 // ============================================================
@@ -159,6 +195,8 @@ export interface SerieDiaria {
   /** partidas do dia por id do game */
   partidasPorJogo: Record<number, number>
   miniaturas: number
+  /** vídeos do Meu Multiverso iniciados no dia */
+  videos: number
 }
 
 export interface ResumoJogo {
@@ -220,4 +258,25 @@ export interface DashboardView {
     exclusoes: number
     pontosRemovidos: number
   }
+  videos: VideosView
+}
+
+export interface VideosView {
+  disponivel: boolean
+  total: number
+  prontos: number
+  emProducao: number
+  falharam: number
+  revelados: number
+  refeitos: number
+  /** pessoas distintas com vídeo */
+  pessoas: number
+  /** média de segundos do início ao vídeo pronto */
+  tempoMedio: number | null
+  estilos: (Contagem & { imagem: string | null })[]
+  /** fila atual por status (só os que têm vídeos) */
+  fila: Contagem[]
+  etapas: { chave: string; rotulo: string; media: number | null }[]
+  respostas: { chave: string; rotulo: string; eyebrow: string; opcoes: Contagem[]; respondidas: number }[]
+  selfies: { total: number; biometria: number; imagem: number; removidas: number }
 }

@@ -15,6 +15,14 @@
 // Nunca saem daqui: nome, username, e-mail, CPF, telefone, senha, data de
 // nascimento (vira faixa etária), dados bancários, o nome digitado na
 // Miniatura, fotos/artes e identificadores de sessão ou dispositivo.
+//
+// Dados de teste: todo registro anterior a DADOS_DESDE (lib/evento.ts) é
+// descartado aqui, antes de qualquer cálculo.
+//
+// Vídeos do "Meu Multiverso" (schema orquestrador, tabelas multiverse_videos
+// e participant_photos): também não saem URLs/refs do vídeo, da cena e da
+// selfie, taskId, nem as respostas de texto livre do quiz (podem conter nome).
+// Os vetores de reconhecimento facial (face_embeddings) nem são buscados.
 
 import type {
   CcxpDataset,
@@ -28,9 +36,11 @@ import type {
   Partida,
   Participante,
   PostoStaff,
+  Selfie,
   TransacaoPontos,
+  Video,
 } from "../types/dashboard.types"
-import { COR_OUTRA_ATIVACAO, GAMES, faixaEtaria, gameKeyDe, idadeEm } from "./evento"
+import { COR_OUTRA_ATIVACAO, DADOS_DESDE_MS, GAMES, VIDEO_PERGUNTAS, faixaEtaria, gameKeyDe, idadeEm } from "./evento"
 
 type Row = Record<string, any>
 type Tables = Record<string, { count?: number; data?: Row[] } | undefined>
@@ -43,6 +53,12 @@ const MINIATURA_CAMPOS_PRIVADOS = new Set(["name", "nome"])
 const num = (v: unknown, fallback = 0): number => {
   const n = typeof v === "number" ? v : Number.parseFloat(String(v ?? ""))
   return Number.isFinite(n) ? n : fallback
+}
+
+/** Registro feito a partir do primeiro dia real (antes disso é teste) */
+const valido = (iso: unknown): boolean => {
+  const t = typeof iso === "string" ? Date.parse(iso) : Number.NaN
+  return Number.isFinite(t) && t >= DADOS_DESDE_MS
 }
 
 const intOrNull = (v: unknown): number | null => {
@@ -92,6 +108,42 @@ function parseChave(chave: unknown): { userId: number | null; doc: string | null
   return { userId: intOrNull(uid), doc: doc || null }
 }
 
+const segundos = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : Number.parseFloat(String(v ?? ""))
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+/** Soma etapas opcionais (null se nenhuma existir) */
+const somaSegundos = (...vs: (number | null)[]) => (vs.some((v) => v != null) ? vs.reduce<number>((s, v) => s + (v ?? 0), 0) : null)
+
+/** Resposta de múltipla escolha: só texto curto; qualquer outra coisa vira null */
+const opcao = (v: unknown): string | null => (typeof v === "string" && v.trim() && v.length <= 60 ? v.trim() : null)
+
+function sanitizeVideo(r: Row): Video {
+  const a: Row = r.answers && typeof r.answers === "object" ? r.answers : {}
+  const tm: Row = r.timings && typeof r.timings === "object" ? r.timings : {}
+  const respostas = {} as Video["respostas"]
+  for (const { chave } of VIDEO_PERGUNTAS) respostas[chave] = opcao(a[chave])
+  return {
+    userId: intOrNull(r.participantId),
+    status: String(r.status ?? "").toUpperCase(),
+    estilo: String(r.style ?? "").toLowerCase(),
+    criadoEm: r.createdAt,
+    prontoEm: r.readyAt ?? null,
+    reveladoEm: r.revealedAt ?? null,
+    geracoes: num(r.generations, 1),
+    erro: !!r.error,
+    tempos: {
+      // Fluxo com cena: "cena"; fluxo creator: "objetos" + "vazio"
+      cenario: segundos(tm.cena) ?? somaSegundos(segundos(tm.objetos), segundos(tm.vazio)),
+      video: segundos(tm.video),
+      final: segundos(tm.final),
+      total: segundos(tm.total),
+    },
+    respostas,
+  }
+}
+
 function limparConfig(raw: unknown): MiniaturaConfig {
   const out: MiniaturaConfig = {}
   if (!raw || typeof raw !== "object") return out
@@ -102,15 +154,22 @@ function limparConfig(raw: unknown): MiniaturaConfig {
   return out
 }
 
+/**
+ * @param raw.tables  tabelas do Strapi (schema padrão do evento)
+ * @param raw.orquestrador  tabelas do schema "orquestrador"; ausente = vídeos indisponíveis
+ */
 export function sanitize(raw: any): CcxpDataset {
   const tables: Tables = raw?.tables ?? {}
   const t = (name: string): Row[] => tables[name]?.data ?? []
+  const orq: Tables | null = raw?.orquestrador ?? null
+  const o = (name: string): Row[] => orq?.[name]?.data ?? []
 
   // ---------- Papéis / participantes ----------
   const roleType = new Map<number, string>(t("up_roles").map((r) => [r.id, String(r.type ?? r.name ?? "").toLowerCase()]))
   const roleOfUser = linkMap(t("up_users_role_lnk"), "user_id", "role_id")
 
   const staffIds = new Set<number>()
+  const contasTeste = new Set<number>()
   const participantes: Participante[] = []
   const hoje = new Date()
 
@@ -118,6 +177,11 @@ export function sanitize(raw: any): CcxpDataset {
     const role = roleOfUser.has(u.id) ? roleType.get(roleOfUser.get(u.id)!) : "authenticated"
     if (!role || !PARTICIPANT_ROLE_TYPES.has(role)) {
       staffIds.add(u.id)
+      continue
+    }
+    if (!valido(u.created_at)) {
+      // Conta criada no período de teste: nada dela entra, nem o que fizer depois
+      contasTeste.add(u.id)
       continue
     }
     const idade = u.data_usuario ? idadeEm(u.data_usuario, hoje) : null
@@ -130,8 +194,11 @@ export function sanitize(raw: any): CcxpDataset {
     })
   }
 
-  /** Só conta atividade de participantes (ou sem dono identificado) */
-  const isStaff = (userId: number | null | undefined) => userId != null && staffIds.has(userId)
+  /**
+   * Só conta atividade de participantes reais (ou sem dono identificado): fora contas
+   * de equipe e contas de teste (criadas antes de DADOS_DESDE).
+   */
+  const isStaff = (userId: number | null | undefined) => userId != null && (staffIds.has(userId) || contasTeste.has(userId))
 
   // ---------- Evento ----------
   const ev = publishedIndex(t("eventos")).published[0]
@@ -168,7 +235,7 @@ export function sanitize(raw: any): CcxpDataset {
 
   const checkins: Checkin[] = []
   for (const c of t("checkins")) {
-    if (!c.published_at) continue
+    if (!c.published_at || !valido(c.created_at)) continue
     const userId = ckUser.get(c.id) ?? null
     if (isStaff(userId)) continue
     checkins.push({
@@ -187,6 +254,7 @@ export function sanitize(raw: any): CcxpDataset {
   const ptUser = linkMap(t("partidas_users_permissions_user_lnk"), "partida_id", "user_id")
   const partidas: Partida[] = []
   for (const p of publishedIndex(t("partidas")).published) {
+    if (!valido(p.created_at)) continue
     const userId = ptUser.get(p.id) ?? (p.checkin_id != null ? ckUser.get(p.checkin_id) : undefined) ?? null
     if (isStaff(userId)) continue
     partidas.push({
@@ -204,7 +272,7 @@ export function sanitize(raw: any): CcxpDataset {
   const txUser = linkMap(t("transacoes_pontos_users_permissions_user_lnk"), "transacao_pontos_id", "user_id")
   const transacoes: TransacaoPontos[] = []
   for (const r of t("transacoes_pontos")) {
-    if (!r.published_at) continue
+    if (!r.published_at || !valido(r.created_at)) continue
     const chave = parseChave(r.chave)
     const userId = txUser.get(r.id) ?? chave.userId
     if (isStaff(userId)) continue
@@ -222,6 +290,7 @@ export function sanitize(raw: any): CcxpDataset {
   const mnUser = linkMap(t("paper_toys_users_permissions_user_lnk"), "paper_toy_id", "user_id")
   const miniaturas: Miniatura[] = []
   for (const m of publishedIndex(t("paper_toys")).published) {
+    if (!valido(m.created_at)) continue
     const userId = mnUser.get(m.id) ?? intOrNull(m.chave_participante)
     if (isStaff(userId)) continue
     miniaturas.push({
@@ -238,7 +307,9 @@ export function sanitize(raw: any): CcxpDataset {
 
   // ---------- Exclusões de validação (auditoria da equipe) ----------
   const exJogo = linkMap(t("exclusoes_validacao_ativacao_lnk"), "exclusao_validacao_id", "ativacao_id")
-  const exclusoes: ExclusaoValidacao[] = publishedIndex(t("exclusoes_validacao")).published.map((e) => ({
+  const exclusoes: ExclusaoValidacao[] = publishedIndex(t("exclusoes_validacao"))
+    .published.filter((e) => valido(e.created_at))
+    .map((e) => ({
     em: e.created_at,
     jogoId: jogoId(null, exJogo.get(e.id)),
     pontos: num(e.pontos_removidos),
@@ -252,6 +323,24 @@ export function sanitize(raw: any): CcxpDataset {
     funcao: String(p.funcao ?? ""),
   }))
 
+  // ---------- Meu Multiverso: vídeos com IA e selfies (orquestrador) ----------
+  // participantId do orquestrador = id do up_users. Ids que não existem no Strapi
+  // (conta apagada/teste) continuam contando; contas de equipe saem.
+  const videos: Video[] = o("multiverse_videos")
+    .filter((r) => valido(r.createdAt))
+    .map(sanitizeVideo)
+    .filter((v) => !isStaff(v.userId))
+  const selfies: Selfie[] = o("participant_photos")
+    .filter((p) => valido(p.createdAt))
+    .map((p) => ({
+      userId: intOrNull(p.participantId),
+      em: p.createdAt,
+      consentimentoImagem: p.consentImage === true,
+      consentimentoBiometrico: p.consentBiometric === true,
+      removida: !!p.deletedAt,
+    }))
+    .filter((p) => !isStaff(p.userId))
+
   return {
     geradoEm: new Date().toISOString(),
     evento,
@@ -264,5 +353,8 @@ export function sanitize(raw: any): CcxpDataset {
     exclusoes,
     postos,
     contasEquipeIgnoradas: staffIds.size,
+    videosDisponiveis: orq != null,
+    videos,
+    selfies,
   }
 }

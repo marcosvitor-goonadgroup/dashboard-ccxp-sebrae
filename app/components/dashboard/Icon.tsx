@@ -22,8 +22,22 @@ export type IconName =
   | "raio"
   | "miniatura"
   | "estacao"
+  | "video"
+  | "rosto"
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  video: (
+    <>
+      <rect x="3" y="6" width="12.5" height="12" rx="2.5" />
+      <path d="m15.5 10.5 5-3v9l-5-3z" />
+    </>
+  ),
+  rosto: (
+    <>
+      <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+      <path d="M9 10v1M15 10v1M9.5 15.5c1.4 1 3.6 1 5 0" />
+    </>
+  ),
   controle: (
     <>
       <path d="M7 7h10a5 5 0 0 1 4.9 6l-.8 4a2.6 2.6 0 0 1-4.5 1.2L14.8 16H9.2l-1.8 2.2a2.6 2.6 0 0 1-4.5-1.2l-.8-4A5 5 0 0 1 7 7z" />

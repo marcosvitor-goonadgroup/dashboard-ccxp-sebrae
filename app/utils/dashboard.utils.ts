@@ -12,17 +12,25 @@ import type {
   Jogo,
   LinhaRanking,
   ResumoJogo,
+  Video,
+  VideosView,
 } from "../types/dashboard.types"
 import {
   FAIXAS_ETARIAS,
   MINIATURA_CATEGORIAS,
   MINIATURA_EXTRAS,
+  VIDEO_ESTILOS,
+  VIDEO_ETAPAS,
+  VIDEO_PERGUNTAS,
+  VIDEO_STATUS,
   dayKey,
   dayLabel,
   daysBetween,
   hourOf,
   modoPartidaLabel,
   opcaoLabel,
+  videoEstiloLabel,
+  videoFase,
 } from "../lib/evento"
 
 export const EMPTY_FILTERS: DashboardFilters = { dia: "", jogoId: undefined }
@@ -48,6 +56,7 @@ function diasDoDataset(ds: CcxpDataset): string[] {
   for (const p of ds.partidas) dias.add(dayKey(p.em))
   for (const c of ds.checkins) dias.add(dayKey(c.em))
   for (const m of ds.miniaturas) dias.add(dayKey(m.em))
+  for (const v of ds.videos ?? []) dias.add(dayKey(v.criadoEm))
   const ord = Array.from(dias).sort()
   if (ord.length === 0) return []
   return daysBetween(ord[0], ord[ord.length - 1])
@@ -57,6 +66,61 @@ export function getFilterOptions(ds: CcxpDataset): FilterOptions {
   return {
     dias: diasDoDataset(ds).map((d) => ({ valor: d, rotulo: dayLabel(d) })),
     jogos: ds.jogos,
+  }
+}
+
+/** Seção "Meu Multiverso" — vídeos com IA (seguem só o filtro de dia) */
+function calcularVideos(ds: CcxpDataset, videos: Video[], dia: string): VideosView {
+  const prontos = videos.filter((v) => videoFase(v.status) === "pronto")
+  const comDado = (xs: (number | null)[]) => xs.filter((x): x is number => x != null && x > 0)
+
+  // Estilos: sempre os 4 do app (mesmo com zero), depois qualquer estilo novo
+  const porEstilo = contar(videos, (v) => v.estilo || null)
+  const chavesEstilo = [...Object.keys(VIDEO_ESTILOS), ...Array.from(porEstilo.keys()).filter((k) => !VIDEO_ESTILOS[k])]
+  const estilos = chavesEstilo
+    .map((k) => ({ chave: k, rotulo: videoEstiloLabel(k), total: porEstilo.get(k) ?? 0, imagem: VIDEO_ESTILOS[k]?.imagem ?? null }))
+    .sort((a, b) => b.total - a.total)
+
+  const porStatus = contar(videos, (v) => v.status)
+  const ordemStatus = Object.keys(VIDEO_STATUS)
+  const fila = Array.from(porStatus)
+    .map(([k, total]) => ({ chave: k, rotulo: VIDEO_STATUS[k]?.rotulo ?? k, total }))
+    .sort((a, b) => (ordemStatus.indexOf(a.chave) + 1 || 99) - (ordemStatus.indexOf(b.chave) + 1 || 99))
+
+  const respostas = VIDEO_PERGUNTAS.map(({ chave, rotulo, eyebrow }) => {
+    const c = contar(videos, (v) => v.respostas[chave])
+    return {
+      chave,
+      rotulo,
+      eyebrow,
+      opcoes: Array.from(c, ([k, total]) => ({ chave: k, rotulo: k, total })).sort((a, b) => b.total - a.total),
+      respondidas: videos.filter((v) => v.respostas[chave]).length,
+    }
+  })
+
+  const selfies = (ds.selfies ?? []).filter((s) => !dia || dayKey(s.em) === dia)
+  const ativas = selfies.filter((s) => !s.removida)
+
+  return {
+    disponivel: !!ds.videosDisponiveis,
+    total: videos.length,
+    prontos: prontos.length,
+    emProducao: videos.filter((v) => videoFase(v.status) === "producao").length,
+    falharam: videos.filter((v) => videoFase(v.status) === "erro").length,
+    revelados: prontos.filter((v) => v.reveladoEm).length,
+    refeitos: videos.filter((v) => v.geracoes > 1).length,
+    pessoas: new Set(videos.map((v) => (v.userId != null ? `u${v.userId}` : `v${v.criadoEm}`))).size,
+    tempoMedio: media(comDado(prontos.map((v) => v.tempos.total))),
+    estilos,
+    fila,
+    etapas: VIDEO_ETAPAS.map(({ chave, rotulo }) => ({ chave, rotulo, media: media(comDado(prontos.map((v) => v.tempos[chave]))) })),
+    respostas,
+    selfies: {
+      total: ativas.length,
+      biometria: ativas.filter((s) => s.consentimentoBiometrico).length,
+      imagem: ativas.filter((s) => s.consentimentoImagem).length,
+      removidas: selfies.length - ativas.length,
+    },
   }
 }
 
@@ -79,6 +143,11 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
   const transacoes = ds.transacoes.filter((t) => noDia(t.em) && noJogo(t.jogoId))
   // Miniaturas não pertencem a um game: seguem só o filtro de dia
   const miniaturas = ds.miniaturas.filter((m) => noDia(m.em))
+  // Vídeos também não são de um game: seguem só o filtro de dia
+  const videosDs = ds.videos ?? []
+  const videos = videosDs.filter((v) => noDia(v.criadoEm))
+  const fizeramVideo = new Set<number>()
+  for (const v of videos) if (v.userId != null) fizeramVideo.add(v.userId)
 
   const jogaram = new Set<number>()
   for (const p of partidas) if (p.userId != null) jogaram.add(p.userId)
@@ -93,6 +162,7 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
   const ativosNoRecorte = new Set<number>(jogaram)
   if (!f.jogoId) {
     for (const id of criaramMiniatura) ativosNoRecorte.add(id)
+    for (const id of fizeramVideo) ativosNoRecorte.add(id)
     if (f.dia) for (const p of ds.participantes) if (dayKey(p.criadoEm) === f.dia) ativosNoRecorte.add(p.id)
   }
   const base = recorte ? ds.participantes.filter((p) => ativosNoRecorte.has(p.id)) : ds.participantes
@@ -144,6 +214,13 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
       total: base.filter((p) => (jogosPorUsuario.get(p.id)?.size ?? 0) >= jogaveis.length).length,
     })
   }
+  if (ds.videosDisponiveis) {
+    funil.push({
+      etapa: "Gerou o vídeo do Multiverso",
+      descricao: "Selfie + quiz que viram um vídeo com IA",
+      total: base.filter((p) => fizeramVideo.has(p.id)).length,
+    })
+  }
   funil.push({ etapa: "Retirou a Miniatura", descricao: "Recebeu a Miniatura impressa no estande", total: base.filter((p) => retiraram.has(p.id)).length })
 
   // ---------- Série diária (ignora o filtro de dia) ----------
@@ -151,6 +228,7 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
   const cadDia = contar(ds.participantes, (p) => dayKey(p.criadoEm))
   const partDia = contar(pdJogo, (p) => dayKey(p.em))
   const minDia = contar(ds.miniaturas, (m) => dayKey(m.em))
+  const vidDia = contar(videosDs, (v) => dayKey(v.criadoEm))
   const partDiaJogo = new Map<string, Record<number, number>>()
   for (const p of pdJogo) {
     if (p.jogoId == null) continue
@@ -165,6 +243,7 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
     partidas: partDia.get(d) ?? 0,
     partidasPorJogo: partDiaJogo.get(d) ?? {},
     miniaturas: minDia.get(d) ?? 0,
+    videos: vidDia.get(d) ?? 0,
   }))
 
   // ---------- Games ----------
@@ -298,6 +377,7 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
     faixasInformadas,
     optinSms,
     regulamento: { aceitou: base.filter((p) => p.aceitouRegulamento).length, total: base.length },
+    videos: calcularVideos(ds, videos, f.dia),
     operacao: {
       postosAtivos: ds.postos.filter((p) => p.ativo).length,
       postosTotal: ds.postos.length,

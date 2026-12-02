@@ -37,6 +37,15 @@ const TABELAS = [
   "postos_staff",
 ]
 
+/**
+ * Schema "orquestrador" (Prisma) — vídeos com IA do "Meu Multiverso" e selfies.
+ * É opcional: se falhar, o painel abre sem a seção de vídeos.
+ * NUNCA incluir "face_embeddings" (vetores biométricos).
+ */
+const SCHEMA_VIDEOS = "orquestrador"
+const TABELAS_VIDEOS = ["multiverse_videos", "participant_photos"]
+const VIDEOS_TIMEOUT_MS = 12_000
+
 /** Limite de linhas por tabela (o padrão da API é 100) */
 const LIMITE_LINHAS = 1_000_000
 /** Requisições simultâneas à API (cada uma pode abrir uma conexão nova com o banco) */
@@ -46,8 +55,8 @@ const TENTATIVAS = 3
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Busca uma tabela; a API às vezes falha ao abrir conexão com o banco, então tenta de novo */
-async function buscarTabela(tabela: string): Promise<{ data: unknown[] }> {
-  const url = `${API_BASE}/data/${tabela}?event=${EVENTO_API}&limit=${LIMITE_LINHAS}`
+async function buscarTabela(tabela: string, schema?: string): Promise<{ data: unknown[] }> {
+  const url = `${API_BASE}/data/${tabela}?event=${EVENTO_API}${schema ? `&schema=${schema}` : ""}&limit=${LIMITE_LINHAS}`
   let ultimoErro: unknown
   for (let i = 1; i <= TENTATIVAS; i++) {
     try {
@@ -68,15 +77,33 @@ async function buscarTabela(tabela: string): Promise<{ data: unknown[] }> {
   throw ultimoErro
 }
 
-async function buscarTabelas(): Promise<Record<string, { data: unknown[] }>> {
-  const out: Record<string, { data: unknown[] }> = {}
-  const fila = [...TABELAS]
+type Tabelas = Record<string, { data: unknown[] }>
+
+async function buscarTabelas(tabelas: string[], schema?: string): Promise<Tabelas> {
+  const out: Tabelas = {}
+  const fila = [...tabelas]
   await Promise.all(
-    Array.from({ length: CONCORRENCIA }, async () => {
-      for (let t = fila.shift(); t; t = fila.shift()) out[t] = await buscarTabela(t)
+    Array.from({ length: Math.min(CONCORRENCIA, fila.length) }, async () => {
+      for (let t = fila.shift(); t; t = fila.shift()) out[t] = await buscarTabela(t, schema)
     }),
   )
   return out
+}
+
+/** Vídeos: falha aqui não derruba o painel (devolve null = "indisponível") */
+async function buscarVideos(): Promise<Tabelas | null> {
+  try {
+    // Teto próprio: banco dos vídeos lento não pode segurar o painel até o maxDuration
+    return await Promise.race([
+      buscarTabelas(TABELAS_VIDEOS, SCHEMA_VIDEOS),
+      espera(VIDEOS_TIMEOUT_MS).then(() => {
+        throw new Error(`sem resposta em ${VIDEOS_TIMEOUT_MS / 1000} s`)
+      }),
+    ])
+  } catch (err) {
+    console.warn("[api/dashboard] vídeos (schema orquestrador) indisponíveis:", err instanceof Error ? err.message : err)
+    return null
+  }
 }
 
 /** Evita bater na API de origem a cada refresh de cada pessoa olhando o painel */
@@ -96,7 +123,8 @@ let memo: Snapshot | null = null
 let inflight: Promise<Snapshot> | null = null
 
 async function load(): Promise<Snapshot> {
-  const raw = { tables: await buscarTabelas() }
+  const [tables, orquestrador] = await Promise.all([buscarTabelas(TABELAS), buscarVideos()])
+  const raw = { tables, orquestrador }
   const body = JSON.stringify(sanitize(raw))
   return { at: Date.now(), body, gz: new Uint8Array(gzipSync(body)) }
 }
