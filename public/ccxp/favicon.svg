@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Multiverso do Empreendedorismo: portal em néon (o arco de porta da arte) sobre o azul do app -->
+  <defs>
+    <radialGradient id="fundo" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#14307a"/>
+      <stop offset="1" stop-color="#050b30"/>
+    </radialGradient>
+    <linearGradient id="portal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9ff0ff"/>
+      <stop offset="1" stop-color="#3dd9ff"/>
+    </linearGradient>
+    <filter id="neon" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#fundo)"/>
+  <!-- luz que sai do portal -->
+  <path d="M22 50 V27 a10 10 0 0 1 20 0 V50 Z" fill="#3dd9ff" opacity=".22"/>
+  <!-- arco do portal -->
+  <path d="M20 51 V27 a12 12 0 0 1 24 0 V51" fill="none" stroke="url(#portal)" stroke-width="5" stroke-linecap="round" filter="url(#neon)"/>
+  <!-- degrau / chão em lime -->
+  <path d="M14 51.5 H50" stroke="#c6f432" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- estrela no alto do portal -->
+  <circle cx="32" cy="26" r="3.2" fill="#c6f432"/>
+</svg>
