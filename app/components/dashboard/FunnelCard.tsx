@@ -15,7 +15,7 @@ export default function FunnelCard({ stages, recorte }: { stages: FunnelStage[];
   return (
     <ChartCard
       eyebrow="Jornada"
-      title="Do cadastro à Miniatura na mão"
+      title="Do cadastro ao vídeo do Multiverso"
       subtitle={recorte ? "Participantes com atividade no recorte selecionado" : "Pessoas que chegaram a cada etapa · % sobre o cadastro"}
       table={{
         columns: ["Etapa", "Participantes", "% do cadastro"],

@@ -118,6 +118,8 @@ export default function Dashboard() {
 
   const pctJogaram = kpis.participantes ? (kpis.jogadores / kpis.participantes) * 100 : 0
   const pctTotem = kpis.partidas ? (kpis.partidasTotem / kpis.partidas) * 100 : 0
+  const criadoresMiniatura = view.funil.find((e) => e.etapa === "Criou a Miniatura")?.total ?? 0
+  const pctMiniatura = kpis.participantes ? formatPct((criadoresMiniatura / kpis.participantes) * 100) : "–"
   const recordeJogo = kpis.maiorScore?.jogoId != null ? jogoPorId.get(kpis.maiorScore.jogoId) : undefined
 
   const seriesJogos = view.jogosComPartidas
@@ -202,7 +204,7 @@ export default function Dashboard() {
             value={formatCompact(kpis.miniaturas)}
             sub={
               <>
-                <strong>{formatInt(kpis.miniaturasEntregues)}</strong> {kpis.miniaturasEntregues === 1 ? "retirada" : "retiradas"} no estande
+                <strong>{pctMiniatura}</strong> dos participantes criaram a sua
               </>
             }
           />
@@ -351,7 +353,7 @@ export default function Dashboard() {
             <div>
               <div className="eyebrow">Trilha Games Starter</div>
               <h2 id="sec-miniatura">Miniaturas</h2>
-              <p>O avatar paper toy que cada participante monta no app e retira impresso no estande.</p>
+              <p>O avatar paper toy que cada participante monta no app.</p>
             </div>
           </div>
           <div className="grid grid-5-7">
@@ -365,16 +367,12 @@ export default function Dashboard() {
                     <span>Miniaturas criadas</span>
                   </div>
                   <div className="mini-stat">
-                    <b>{formatInt(kpis.miniaturasEntregues)}</b>
-                    <span>Retiradas no estande</span>
-                  </div>
-                  <div className="mini-stat">
-                    <b>{kpis.miniaturas ? formatPct((kpis.miniaturasEntregues / kpis.miniaturas) * 100) : "–"}</b>
-                    <span>Taxa de retirada</span>
-                  </div>
-                  <div className="mini-stat">
-                    <b>{kpis.participantes ? formatPct((view.funil[1]?.total / kpis.participantes) * 100) : "–"}</b>
+                    <b>{pctMiniatura}</b>
                     <span>Dos participantes criaram a sua</span>
+                  </div>
+                  <div className="mini-stat">
+                    <b>{criadoresMiniatura ? formatPct((kpis.miniaturaEJogou / criadoresMiniatura) * 100) : "–"}</b>
+                    <span>Também jogaram um game ({formatInt(kpis.miniaturaEJogou)})</span>
                   </div>
                 </div>
               </div>
@@ -488,7 +486,7 @@ export default function Dashboard() {
               label="Postos de equipe ativos"
               value={formatInt(operacao.postosAtivos)}
               unit={`/${formatInt(operacao.postosTotal)}`}
-              sub="Estações de validação e retirada cadastradas"
+              sub="Estações de validação cadastradas"
             />
             <MetricCard
               icon="alerta"

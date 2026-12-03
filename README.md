@@ -68,6 +68,9 @@ com logo e cor fixos em `GAMES` (`app/lib/evento.ts`):
 | Mistura Empreendedora | Desafio Liga Jovem | magenta `#e0409f` |
 | Horda Empreendedora | Trilha Games Pro | ciano `#10aade` |
 
+O Starter é a etapa da Miniatura e não tem partidas nem check-ins no app, por isso não ganha card nem aparece
+no filtro de game (volta sozinho se passar a ter atividade). A Miniatura tem seção própria.
+
 Ativação nova que não case com nenhum padrão aparece com o nome interno e a cor violeta `#8f6bff`.
 
 ## Métricas
@@ -77,11 +80,11 @@ Ativação nova que não case com nenhum padrão aparece com o nome interno e a 
 | Participantes | `up_users` com papel *authenticated* |
 | Partidas jogadas | `partidas` (score, duração, modo totem/celular) |
 | Check-ins | `checkins.status` (validado / pendente / recusado), feitos nas estações dos games |
-| Miniaturas | `paper_toys` (criadas; retiradas = `entregue_em` preenchido); estilos em `configuracao` |
+| Miniaturas | `paper_toys` (criadas e % dos participantes); estilos em `configuracao`. A retirada no estande não tem check-in, então não é medida |
 | Pontos distribuídos | soma dos `transacoes_pontos.delta` positivos; partidas só geram pontos ao bater o recorde pessoal |
 | Recordes pessoais | transações cuja descrição contém "recorde" |
 | Placar | melhor partida de cada pessoa em cada game (top 10), sem identificação |
-| Funil | Cadastro → Criou a Miniatura → Jogou um game → Jogou todos os games → Gerou o vídeo → Retirou a Miniatura (cada etapa em % do cadastro; etapas não são aninhadas) |
+| Funil | Cadastro → Criou a Miniatura → Jogou um game → Jogou todos os games → Gerou o vídeo (cada etapa em % do cadastro; etapas não são aninhadas) |
 | Vídeos com IA ("Meu Multiverso") | `orquestrador.multiverse_videos`: status da fila (pronto / em produção / erro), estilo, `revealedAt` (revelado no estande), `generations` > 1 (refeito), `timings` (segundos por etapa) e as 3 perguntas de múltipla escolha do quiz (superpoder, onde, o que mostrar). `participantId` = id do `up_users` |
 | Selfies | `orquestrador.participant_photos`: consentimento de imagem e de biometria (reconhecimento facial); removidas (`deletedAt`) ficam fora |
 | Público | faixa etária (`data_usuario`), opt-in de SMS (`aceita_sms`), aceite do regulamento |

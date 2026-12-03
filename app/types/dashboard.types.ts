@@ -77,8 +77,6 @@ export interface Miniatura {
   em: string
   status: string
   finalizadaEm: string | null
-  entregueEm: string | null
-  entregaAssistida: boolean
   userId: number | null
   config: MiniaturaConfig
 }
@@ -175,7 +173,8 @@ export interface Kpis {
   checkinsPendentes: number
   checkinsRecusados: number
   miniaturas: number
-  miniaturasEntregues: number
+  /** quem criou a Miniatura e também jogou algum game no recorte */
+  miniaturaEJogou: number
   pontos: number
   recordes: number
   maiorScore: { score: number; jogoId: number | null; duracaoMs: number | null; em: string } | null

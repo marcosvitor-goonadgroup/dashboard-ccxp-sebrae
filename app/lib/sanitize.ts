@@ -298,8 +298,6 @@ export function sanitize(raw: any): CcxpDataset {
       em: m.created_at,
       status: String(m.status ?? "sem status").toLowerCase(),
       finalizadaEm: m.finalizado_em ?? null,
-      entregueEm: m.entregue_em ?? null,
-      entregaAssistida: !!m.entrega_assistida,
       userId,
       config: limparConfig(m.configuracao),
     })

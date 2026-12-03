@@ -65,8 +65,18 @@ function diasDoDataset(ds: CcxpDataset): string[] {
 export function getFilterOptions(ds: CcxpDataset): FilterOptions {
   return {
     dias: diasDoDataset(ds).map((d) => ({ valor: d, rotulo: dayLabel(d) })),
-    jogos: ds.jogos,
+    jogos: jogosDoPainel(ds),
   }
+}
+
+/**
+ * Games que aparecem no painel (cards e filtro). O Trilha Games Starter é a etapa da
+ * Miniatura, sem partidas nem check-ins no app: só aparece se passar a ter atividade
+ * (a Miniatura tem a própria seção). Ativações desconhecidas só com atividade.
+ */
+function jogosDoPainel(ds: CcxpDataset): Jogo[] {
+  const ativos = new Set(jogosJogaveis(ds).map((j) => j.id))
+  return ds.jogos.filter((j) => ativos.has(j.id) || (j.chave != null && j.chave !== "starter"))
 }
 
 /** Seção "Meu Multiverso" — vídeos com IA (seguem só o filtro de dia) */
@@ -183,7 +193,7 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
     checkinsPendentes: status.pendente,
     checkinsRecusados: status.recusado,
     miniaturas: miniaturas.length,
-    miniaturasEntregues: miniaturas.filter((m) => !!m.entregueEm).length,
+    miniaturaEJogou: Array.from(criaramMiniatura).filter((id) => jogaram.has(id)).length,
     pontos: transacoes.reduce((s, t) => s + (t.delta > 0 ? t.delta : 0), 0),
     recordes: transacoes.filter((t) => t.recorde).length,
     maiorScore: maior ? { score: maior.score, jogoId: maior.jogoId, duracaoMs: maior.duracaoMs, em: maior.em } : null,
@@ -195,8 +205,6 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
   for (const p of partidas) if (p.userId != null && p.jogoId != null) (jogosPorUsuario.get(p.userId) ?? jogosPorUsuario.set(p.userId, new Set()).get(p.userId)!).add(p.jogoId)
   for (const c of checkins) if (c.userId != null && c.jogoId != null) (jogosPorUsuario.get(c.userId) ?? jogosPorUsuario.set(c.userId, new Set()).get(c.userId)!).add(c.jogoId)
 
-  const retiraram = new Set<number>()
-  for (const m of miniaturas) if (m.userId != null && m.entregueEm) retiraram.add(m.userId)
 
   const funil: FunnelStage[] = [
     { etapa: "Cadastro", descricao: recorte ? "Participantes com atividade no recorte" : "Contas criadas no app", total: base.length },
@@ -221,7 +229,6 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
       total: base.filter((p) => fizeramVideo.has(p.id)).length,
     })
   }
-  funil.push({ etapa: "Retirou a Miniatura", descricao: "Recebeu a Miniatura impressa no estande", total: base.filter((p) => retiraram.has(p.id)).length })
 
   // ---------- Série diária (ignora o filtro de dia) ----------
   const pdJogo = ds.partidas.filter((p) => noJogo(p.jogoId))
@@ -247,10 +254,8 @@ export function computeDashboard(ds: CcxpDataset, f: DashboardFilters): Dashboar
   }))
 
   // ---------- Games ----------
-  const jogosExibidos = (f.jogoId ? ds.jogos.filter((j) => j.id === f.jogoId) : ds.jogos).filter(
-    // Ativações sem nenhuma atividade e fora dos games conhecidos não ganham card
-    (j) => j.chave || jogaveis.some((x) => x.id === j.id),
-  )
+  const doPainel = jogosDoPainel(ds)
+  const jogosExibidos = f.jogoId ? doPainel.filter((j) => j.id === f.jogoId) : doPainel
   const jogos: ResumoJogo[] = jogosExibidos.map((jogo) => {
     const ps = partidas.filter((p) => p.jogoId === jogo.id)
     const cs = checkins.filter((c) => c.jogoId === jogo.id)
